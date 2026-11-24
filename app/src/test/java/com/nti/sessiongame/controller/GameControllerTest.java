@@ -1,6 +1,7 @@
 package com.nti.sessiongame.controller;
 
 import com.nti.sessiongame.model.Dice;
+import com.nti.sessiongame.model.ExamDiscipline;
 import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.GameState;
 import com.nti.sessiongame.model.Player;
@@ -9,6 +10,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
@@ -17,13 +19,18 @@ import static org.junit.Assert.assertTrue;
 
 public class GameControllerTest {
 
-    private static final class RecordingListener implements GameEventListener {
+    static class RecordingListener implements GameEventListener {
         int lastTurn = -1;
         int lastDice = -1;
         int lastMovedTo = -1;
         String lastCellType;
         int skippedCount;
         int movedCount;
+        int examStartedCount;
+        int wonCount;
+        ExamDiscipline lastExamDiscipline;
+        Boolean lastExamCorrect;
+        Boolean lastFinalCorrect;
 
         @Override
         public void onTurnChanged(int playerIndex) {
@@ -52,7 +59,44 @@ public class GameControllerTest {
         }
 
         @Override
+        public void onExamStarted(
+                int playerIndex,
+                ExamDiscipline discipline,
+                String questionId,
+                String questionText,
+                List<String> answers
+        ) {
+            examStartedCount++;
+            lastExamDiscipline = discipline;
+        }
+
+        @Override
+        public void onExamAnswered(
+                int playerIndex,
+                ExamDiscipline discipline,
+                boolean correct,
+                int pointsAfter
+        ) {
+            lastExamCorrect = correct;
+        }
+
+        @Override
+        public void onFinalExamStarted(
+                int playerIndex,
+                String questionId,
+                String questionText,
+                List<String> answers
+        ) {
+        }
+
+        @Override
+        public void onFinalExamAnswered(int playerIndex, boolean correct) {
+            lastFinalCorrect = correct;
+        }
+
+        @Override
         public void onGameWon(int winnerPlayerIndex) {
+            wonCount++;
         }
     }
 
