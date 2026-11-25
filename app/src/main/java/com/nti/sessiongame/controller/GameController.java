@@ -310,7 +310,7 @@ public final class GameController {
         }
     }
 
-    static final String DEFAULT_QUESTIONS_JSON = "["
+    public static final String DEFAULT_QUESTIONS_JSON = "["
             + "{\"id\":\"it_001\",\"discipline\":\"IT\",\"question\":\"Что означает CPU?\","
             + "\"answers\":[\"Central Processing Unit\",\"Computer Personal Utility\",\"Control Program Unit\",\"Core Power Unit\"],\"correctIndex\":0},"
             + "{\"id\":\"it_002\",\"discipline\":\"IT\",\"question\":\"Оператор сравнения ссылок в Java?\","
