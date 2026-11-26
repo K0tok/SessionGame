@@ -42,7 +42,7 @@ public class LobbyActivity extends AppCompatActivity {
 
         updatePlayerInputs(2);
 
-        // Слушатель
+        // слушатель
         radioGroupPlayers.setOnCheckedChangeListener((group, checkedId) -> {
             int playerCount = 2;
             if (checkedId == R.id.rb3Players) playerCount = 3;
@@ -51,7 +51,7 @@ public class LobbyActivity extends AppCompatActivity {
             updatePlayerInputs(playerCount);
         });
 
-        // Кнопка начать
+        // сбор данных по кнопке начать
         findViewById(R.id.btnStartGame).setOnClickListener(v -> {
             if (playerNamesList.isEmpty() || playerColorsList.size() < playerNamesList.size()) {
                 android.widget.Toast.makeText(this, "Выберите цвет для каждого игрока!", android.widget.Toast.LENGTH_SHORT).show();
@@ -65,8 +65,8 @@ public class LobbyActivity extends AppCompatActivity {
             }
 
             Intent intent = new Intent(this, GameActivity.class);
-            intent.putExtra("EXTRA_PLAYER_NAMES", namesArray);
-            intent.putExtra("EXTRA_PLAYER_COLORS", colorsArray);
+            intent.putExtra("EXTRA_PLAYER_NAMES", namesArray); //массив с именами
+            intent.putExtra("EXTRA_PLAYER_COLORS", colorsArray); //массив с цветами
             startActivity(intent);
         });
 
