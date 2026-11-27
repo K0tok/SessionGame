@@ -65,7 +65,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📚 Три экзамена"
+                    android:text="Три экзамена"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="@color/primary_dark"
@@ -91,7 +91,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🎲 Типы клеток (20 клеток)"
+                    android:text="Типы клеток (20 клеток)"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="@color/primary_dark"
@@ -117,7 +117,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🃏 Карты саботажа и защиты"
+                    android:text="Карты саботажа и защиты"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="@color/primary_dark"

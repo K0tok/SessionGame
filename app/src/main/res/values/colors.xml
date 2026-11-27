@@ -7,4 +7,5 @@
     <color name="accent">#F4D03F</color>
     <color name="bg">#F4F7FA</color>
     <color name="text_secondary">#5D6D7E</color>
+    <color name="card_bg">#FFFFFF</color>
 </resources>
