@@ -1,6 +1,8 @@
 package com.nti.sessiongame.controller;
 
+import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.ExamDiscipline;
+import com.nti.sessiongame.model.GameEventType;
 
 import java.util.List;
 
@@ -42,6 +44,31 @@ public interface GameEventListener {
     );
 
     void onFinalExamAnswered(int playerIndex, boolean correct);
+
+    void onCardReceived(int playerIndex, CardType cardType);
+
+    void onEventTriggered(int playerIndex, GameEventType eventType);
+
+    void onTimedQuestionStarted(
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit,
+            boolean blitz
+    );
+
+    void onSabotagePlayed(int sourcePlayerIndex, int targetPlayerIndex, CardType cardType);
+
+    void onSabotageCancelled(int defenderPlayerIndex);
+
+    void onExtraTicketStarted(
+            int targetPlayerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    );
 
     void onGameWon(int winnerPlayerIndex);
 }
