@@ -19,7 +19,10 @@ import com.nti.sessiongame.R;
 import com.nti.sessiongame.controller.GameController;
 import com.nti.sessiongame.controller.GameEventListener;
 import com.nti.sessiongame.model.Card;
+import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.ExamDiscipline;
+import com.nti.sessiongame.model.GameEventType;
+import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.Player;
 
 import java.util.List;
@@ -148,9 +151,93 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
     @Override
     public void onCellEntered(int playerIndex, String cellType) {
         Toast.makeText(this, "Клетка: " + cellType, Toast.LENGTH_SHORT).show();
+        if (gameController.getState().getPhase() == GamePhase.RESOLVING_CELL) {
+            gameController.completeCellResolution();
+        }
+    }
 
-        // Показ вопроса, после ответа:
-        gameController.completeCellResolution();
+    @Override
+    public void onExamStarted(
+            int playerIndex,
+            ExamDiscipline discipline,
+            String questionId,
+            String questionText,
+            List<String> answers
+    ) {
+        Toast.makeText(this, "Экзамен: " + discipline.name(), Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onExamAnswered(
+            int playerIndex,
+            ExamDiscipline discipline,
+            boolean correct,
+            int pointsAfter
+    ) {
+        updateScores();
+        Toast.makeText(this, correct ? "Верно!" : "Неверно", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onFinalExamStarted(
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers
+    ) {
+        Toast.makeText(this, "Финальная защита!", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onFinalExamAnswered(int playerIndex, boolean correct) {
+        Toast.makeText(this, correct ? "Сессия сдана!" : "Финал не сдан", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onCardReceived(int playerIndex, CardType cardType) {
+        Toast.makeText(this, "Получена карта: " + cardType.name(), Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onEventTriggered(int playerIndex, GameEventType eventType) {
+        Toast.makeText(this, "Событие: " + eventType.name(), Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onTimedQuestionStarted(
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit,
+            boolean blitz
+    ) {
+        Toast.makeText(
+                this,
+                (blitz ? "Блиц" : "Практика") + " (" + secondsLimit + " сек)",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    @Override
+    public void onSabotagePlayed(int sourcePlayerIndex, int targetPlayerIndex, CardType cardType) {
+        Toast.makeText(this, "Саботаж: " + cardType.name(), Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onSabotageCancelled(int defenderPlayerIndex) {
+        Toast.makeText(this, "Саботаж отменён автоматом", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onExtraTicketStarted(
+            int targetPlayerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    ) {
+        Toast.makeText(this, "Доп. билет (" + secondsLimit + " сек)", Toast.LENGTH_SHORT).show();
     }
 
     @Override
