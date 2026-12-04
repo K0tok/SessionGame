@@ -1,5 +1,6 @@
 package com.nti.sessiongame.controller;
 
+import com.nti.sessiongame.content.QuestionBank;
 import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.Dice;
 import com.nti.sessiongame.model.ExamDiscipline;
@@ -148,8 +149,19 @@ public class GameControllerTest {
     public void setUp() {
         p0 = new Player(0, "A", 0xFFFF0000);
         p1 = new Player(1, "B", 0xFF0000FF);
-        Dice dice = new Dice(new Random(42L));
-        controller = new GameController(new GameState(Arrays.asList(p0, p1)), dice);
+        // Бросок 4 → клетка SABOTAGE (RESOLVING_CELL), без вопроса
+        Dice dice = new Dice(new Random(0L)) {
+            @Override
+            public int roll() {
+                return 4;
+            }
+        };
+        controller = new GameController(
+                new GameState(Arrays.asList(p0, p1)),
+                dice,
+                QuestionBank.fromJson(GameController.DEFAULT_QUESTIONS_JSON, new Random(1L)),
+                new Random(7L)
+        );
         listener = new RecordingListener();
         controller.setListener(listener);
     }
@@ -157,12 +169,12 @@ public class GameControllerTest {
     @Test
     public void rollAndMoveChangesPositionAndNotifies() {
         int value = controller.rollAndMove();
-        assertTrue(value >= 1 && value <= 6);
-        assertEquals(value, p0.getPosition());
-        assertEquals(value, listener.lastDice);
+        assertEquals(4, value);
+        assertEquals(4, p0.getPosition());
+        assertEquals(4, listener.lastDice);
         assertEquals(1, listener.movedCount);
         assertEquals(GamePhase.RESOLVING_CELL, controller.getState().getPhase());
-        assertEquals(controller.getState().getBoard().getCell(value).getType().name(), listener.lastCellType);
+        assertEquals("SABOTAGE", listener.lastCellType);
     }
 
     @Test
