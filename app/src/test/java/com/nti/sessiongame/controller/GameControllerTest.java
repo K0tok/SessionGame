@@ -1,7 +1,9 @@
 package com.nti.sessiongame.controller;
 
+import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.Dice;
 import com.nti.sessiongame.model.ExamDiscipline;
+import com.nti.sessiongame.model.GameEventType;
 import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.GameState;
 import com.nti.sessiongame.model.Player;
@@ -92,6 +94,43 @@ public class GameControllerTest {
         @Override
         public void onFinalExamAnswered(int playerIndex, boolean correct) {
             lastFinalCorrect = correct;
+        }
+
+        @Override
+        public void onCardReceived(int playerIndex, CardType cardType) {
+        }
+
+        @Override
+        public void onEventTriggered(int playerIndex, GameEventType eventType) {
+        }
+
+        @Override
+        public void onTimedQuestionStarted(
+                int playerIndex,
+                String questionId,
+                String questionText,
+                List<String> answers,
+                int secondsLimit,
+                boolean blitz
+        ) {
+        }
+
+        @Override
+        public void onSabotagePlayed(int sourcePlayerIndex, int targetPlayerIndex, CardType cardType) {
+        }
+
+        @Override
+        public void onSabotageCancelled(int defenderPlayerIndex) {
+        }
+
+        @Override
+        public void onExtraTicketStarted(
+                int targetPlayerIndex,
+                String questionId,
+                String questionText,
+                List<String> answers,
+                int secondsLimit
+        ) {
         }
 
         @Override
