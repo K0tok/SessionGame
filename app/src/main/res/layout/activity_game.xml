@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -31,49 +32,40 @@
             android:layout_height="wrap_content"
             android:text="@string/game_scores"
             android:textColor="@color/text_secondary" />
+
     </LinearLayout>
 
-    <FrameLayout
-        android:id="@+id/boardContainer"
+    <com.nti.sessiongame.ui.BoardView
+        android:id="@+id/boardView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:layout_constraintTop_toBottomOf="@id/topPanel"
-        app:layout_constraintBottom_toTopOf="@id/bottomPanel"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintEnd_toEndOf="parent" />
 
-        <com.nti.sessiongame.ui.BoardView
-            android:id="@+id/boardView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+    <ImageButton
+        android:id="@+id/btnMenu"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@android:drawable/ic_menu_sort_by_size"
+        app:tint="#1B4F72"
+        app:layout_constraintTop_toBottomOf="@id/topPanel"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-    </FrameLayout>
-
-    <LinearLayout
-        android:id="@+id/bottomPanel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:background="@color/card_bg"
-        app:layout_constraintBottom_toBottomOf="parent">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnRollDice"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:text="@string/btn_roll_dice"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            app:cornerRadius="30dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBackToMenu"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_back_to_menu" />
-    </LinearLayout>
+    <ImageButton
+        android:id="@+id/btnDice"
+        android:layout_width="130dp"
+        android:layout_height="130dp"
+        android:layout_marginBottom="32dp"
+        android:background="@drawable/dice_1"
+        android:scaleType="fitCenter"
+        android:elevation="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
