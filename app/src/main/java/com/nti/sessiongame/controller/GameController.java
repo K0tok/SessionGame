@@ -2,13 +2,19 @@ package com.nti.sessiongame.controller;
 
 import com.nti.sessiongame.content.Question;
 import com.nti.sessiongame.content.QuestionBank;
+import com.nti.sessiongame.model.AutomatCard;
+import com.nti.sessiongame.model.Card;
+import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.Cell;
 import com.nti.sessiongame.model.CellType;
 import com.nti.sessiongame.model.Dice;
 import com.nti.sessiongame.model.ExamDiscipline;
+import com.nti.sessiongame.model.ExtraTicketCard;
+import com.nti.sessiongame.model.GameEventType;
 import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.GameState;
 import com.nti.sessiongame.model.Player;
+import com.nti.sessiongame.model.StolenNotesCard;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +23,19 @@ import java.util.Random;
 public final class GameController {
 
     public static final int FINAL_FAIL_STEPS_BACK = 2;
+    public static final int EXTRA_TICKET_SECONDS = 15;
+    public static final int BLITZ_SECONDS = 10;
+    public static final int PRACTICE_SECONDS = 20;
+    public static final int EXTRA_TICKET_FAIL_STEPS = 2;
+
+    private enum ActiveQuestionMode {
+        NONE,
+        EXAM,
+        FINAL,
+        PRACTICE,
+        BLITZ,
+        EXTRA_TICKET
+    }
 
     private final GameState state;
     private final Dice dice;
@@ -26,7 +45,11 @@ public final class GameController {
 
     private Question activeQuestion;
     private ExamDiscipline activeDiscipline;
-    private boolean activeIsFinal;
+    private ActiveQuestionMode questionMode = ActiveQuestionMode.NONE;
+    private int extraTicketTargetIndex = -1;
+    private int pendingSabotageSource = -1;
+    private int pendingSabotageTarget = -1;
+    private CardType pendingSabotageCard;
 
     public GameController(List<Player> players) {
         this(new GameState(players), new Dice(), QuestionBank.fromJson(DEFAULT_QUESTIONS_JSON), new Random());
@@ -76,14 +99,13 @@ public final class GameController {
     }
 
     public boolean isActiveFinalExam() {
-        return activeIsFinal;
+        return questionMode == ActiveQuestionMode.FINAL;
     }
 
-    /**
-     * Бросок кубика и перемещение. Если игрок пропускает ход — кубик не бросается.
-     *
-     * @return значение кубика или 0, если ход пропущен
-     */
+    public boolean hasPendingSabotage() {
+        return pendingSabotageCard != null;
+    }
+
     public int rollAndMove() {
         ensurePhase(GamePhase.WAITING_ROLL);
 
@@ -108,18 +130,10 @@ public final class GameController {
 
         Cell cell = state.getBoard().getCell(to);
         notifyCellEntered(playerIndex, cell.getType().name());
-
-        if (cell.getType() == CellType.EXAM) {
-            startExamOrFinal(player, playerIndex);
-        } else {
-            state.setPhase(GamePhase.RESOLVING_CELL);
-        }
+        resolveCell(player, playerIndex, cell.getType());
         return value;
     }
 
-    /**
-     * Вызвать после обработки клетки в UI, чтобы передать ход дальше.
-     */
     public void completeCellResolution() {
         ensurePhase(GamePhase.RESOLVING_CELL);
         advanceTurn();
@@ -133,50 +147,214 @@ public final class GameController {
         advanceTurn();
     }
 
+    public void playStolenNotes(int targetPlayerIndex) {
+        playSabotageCard(CardType.STOLEN_NOTES, targetPlayerIndex);
+    }
+
+    public void playExtraTicket(int targetPlayerIndex) {
+        playSabotageCard(CardType.EXTRA_TICKET, targetPlayerIndex);
+    }
+
+    public void defendWithAutomat() {
+        if (pendingSabotageCard == null) {
+            throw new IllegalStateException("No pending sabotage");
+        }
+        Player defender = state.getPlayers().get(pendingSabotageTarget);
+        if (!defender.removeCardOfType(CardType.AUTOMAT)) {
+            throw new IllegalStateException("Defender has no Automat card");
+        }
+        int defenderIndex = pendingSabotageTarget;
+        clearPendingSabotage();
+        state.setPhase(GamePhase.WAITING_ROLL);
+        notifySabotageCancelled(defenderIndex);
+    }
+
+    public void acceptSabotage() {
+        if (pendingSabotageCard == null) {
+            throw new IllegalStateException("No pending sabotage");
+        }
+        applySabotageEffect(pendingSabotageSource, pendingSabotageTarget, pendingSabotageCard);
+        clearPendingSabotage();
+        if (state.getPhase() != GamePhase.WAITING_ANSWER) {
+            state.setPhase(GamePhase.WAITING_ROLL);
+        }
+    }
+
     public void submitAnswer(int answerIndex) {
-        if (activeQuestion == null) {
+        if (activeQuestion == null || questionMode == ActiveQuestionMode.NONE) {
             throw new IllegalStateException("No active question");
         }
-        if (state.getPhase() != GamePhase.WAITING_ANSWER && state.getPhase() != GamePhase.FINAL_EXAM) {
-            throw new IllegalStateException("Not waiting for an answer, phase=" + state.getPhase());
+
+        boolean correct = answerIndex >= 0 && activeQuestion.isCorrect(answerIndex);
+
+        switch (questionMode) {
+            case FINAL:
+                handleFinalAnswer(correct);
+                break;
+            case EXAM:
+                handleExamAnswer(correct);
+                break;
+            case PRACTICE:
+            case BLITZ:
+                handleTimedCellAnswer(correct);
+                break;
+            case EXTRA_TICKET:
+                handleExtraTicketAnswer(correct);
+                break;
+            default:
+                throw new IllegalStateException("Unexpected question mode: " + questionMode);
         }
+    }
 
-        Player player = state.getCurrentPlayer();
-        int playerIndex = state.getCurrentPlayerIndex();
-        boolean correct = activeQuestion.isCorrect(answerIndex);
+    public void timeoutAnswer() {
+        submitAnswer(-1);
+    }
 
-        if (activeIsFinal) {
-            notifyFinalExamAnswered(playerIndex, correct);
-            clearActiveQuestion();
-            if (correct) {
-                state.setWinnerPlayerId(player.getId());
-                notifyGameWon(playerIndex);
-            } else {
+    private void resolveCell(Player player, int playerIndex, CellType type) {
+        switch (type) {
+            case EXAM:
+                startExamOrFinal(player, playerIndex);
+                break;
+            case SABOTAGE:
+                giveSabotageCard(player, playerIndex);
+                state.setPhase(GamePhase.RESOLVING_CELL);
+                break;
+            case BREAK:
+                player.addCard(new AutomatCard());
+                notifyCardReceived(playerIndex, CardType.AUTOMAT);
+                state.setPhase(GamePhase.RESOLVING_CELL);
+                break;
+            case EVENT:
+                applyRandomEvent(player, playerIndex);
+                state.setPhase(GamePhase.RESOLVING_CELL);
+                break;
+            case PRACTICE:
+                startTimedQuestion(playerIndex, PRACTICE_SECONDS, false);
+                break;
+            case BLITZ:
+                startTimedQuestion(playerIndex, BLITZ_SECONDS, true);
+                break;
+            case START:
+            default:
+                state.setPhase(GamePhase.RESOLVING_CELL);
+                break;
+        }
+    }
+
+    private void giveSabotageCard(Player player, int playerIndex) {
+        Card card = random.nextBoolean() ? new StolenNotesCard() : new ExtraTicketCard();
+        player.addCard(card);
+        notifyCardReceived(playerIndex, card.getType());
+    }
+
+    private void applyRandomEvent(Player player, int playerIndex) {
+        GameEventType[] events = GameEventType.values();
+        GameEventType event = events[random.nextInt(events.length)];
+        switch (event) {
+            case MOVE_FORWARD_1: {
                 int from = player.getPosition();
-                int to = state.getBoard().moveBack(from, FINAL_FAIL_STEPS_BACK);
+                int to = state.getBoard().move(from, 1);
                 player.setPosition(to);
                 notifyMoved(playerIndex, from, to);
-                advanceTurn();
+                break;
             }
+            case MOVE_BACK_1: {
+                int from = player.getPosition();
+                int to = state.getBoard().moveBack(from, 1);
+                player.setPosition(to);
+                notifyMoved(playerIndex, from, to);
+                break;
+            }
+            case SKIP_NEXT_ROLL:
+                player.setSkipNextRoll(true);
+                break;
+            case GAIN_AUTOMAT:
+                player.addCard(new AutomatCard());
+                notifyCardReceived(playerIndex, CardType.AUTOMAT);
+                break;
+            case NOTHING:
+            default:
+                break;
+        }
+        notifyEventTriggered(playerIndex, event);
+    }
+
+    private void startTimedQuestion(int playerIndex, int seconds, boolean blitz) {
+        ExamDiscipline discipline = pickAnyDiscipline();
+        activeQuestion = questionBank.pickForDiscipline(discipline);
+        activeDiscipline = discipline;
+        questionMode = blitz ? ActiveQuestionMode.BLITZ : ActiveQuestionMode.PRACTICE;
+        state.setPhase(GamePhase.WAITING_ANSWER);
+        notifyTimedQuestionStarted(
+                playerIndex,
+                activeQuestion.getId(),
+                activeQuestion.getText(),
+                activeQuestion.getAnswers(),
+                seconds,
+                blitz
+        );
+    }
+
+    private ExamDiscipline pickAnyDiscipline() {
+        ExamDiscipline[] values = ExamDiscipline.values();
+        return values[random.nextInt(values.length)];
+    }
+
+    private void playSabotageCard(CardType cardType, int targetPlayerIndex) {
+        ensurePhase(GamePhase.WAITING_ROLL);
+        if (targetPlayerIndex < 0 || targetPlayerIndex >= state.getPlayers().size()) {
+            throw new IndexOutOfBoundsException("Invalid target: " + targetPlayerIndex);
+        }
+        if (targetPlayerIndex == state.getCurrentPlayerIndex()) {
+            throw new IllegalArgumentException("Cannot target yourself");
+        }
+
+        Player source = state.getCurrentPlayer();
+        if (!source.removeCardOfType(cardType)) {
+            throw new IllegalStateException("Player has no card: " + cardType);
+        }
+
+        int sourceIndex = state.getCurrentPlayerIndex();
+        Player target = state.getPlayers().get(targetPlayerIndex);
+        notifySabotagePlayed(sourceIndex, targetPlayerIndex, cardType);
+
+        if (target.hasCard(CardType.AUTOMAT)) {
+            pendingSabotageSource = sourceIndex;
+            pendingSabotageTarget = targetPlayerIndex;
+            pendingSabotageCard = cardType;
+            state.setPhase(GamePhase.CARD_PLAY);
             return;
         }
 
-        if (correct) {
-            player.addExamPoint(activeDiscipline);
+        applySabotageEffect(sourceIndex, targetPlayerIndex, cardType);
+    }
+
+    private void applySabotageEffect(int sourceIndex, int targetIndex, CardType cardType) {
+        Player target = state.getPlayers().get(targetIndex);
+        if (cardType == CardType.STOLEN_NOTES) {
+            target.setSkipNextRoll(true);
+            state.setPhase(GamePhase.WAITING_ROLL);
+            return;
         }
-        notifyExamAnswered(
-                playerIndex,
-                activeDiscipline,
-                correct,
-                player.getExamPoints(activeDiscipline)
-        );
-        clearActiveQuestion();
-        advanceTurn();
+        if (cardType == CardType.EXTRA_TICKET) {
+            ExamDiscipline discipline = pickAnyDiscipline();
+            activeQuestion = questionBank.pickForDiscipline(discipline);
+            questionMode = ActiveQuestionMode.EXTRA_TICKET;
+            extraTicketTargetIndex = targetIndex;
+            state.setPhase(GamePhase.WAITING_ANSWER);
+            notifyExtraTicketStarted(
+                    targetIndex,
+                    activeQuestion.getId(),
+                    activeQuestion.getText(),
+                    activeQuestion.getAnswers(),
+                    EXTRA_TICKET_SECONDS
+            );
+        }
     }
 
     private void startExamOrFinal(Player player, int playerIndex) {
         if (player.hasPassedAllExams()) {
-            activeIsFinal = true;
+            questionMode = ActiveQuestionMode.FINAL;
             activeDiscipline = null;
             activeQuestion = questionBank.pickFinalQuestion();
             state.setPhase(GamePhase.FINAL_EXAM);
@@ -189,7 +367,7 @@ public final class GameController {
             return;
         }
 
-        activeIsFinal = false;
+        questionMode = ActiveQuestionMode.EXAM;
         activeDiscipline = pickDiscipline(player);
         activeQuestion = questionBank.pickForDiscipline(activeDiscipline);
         state.setPhase(GamePhase.WAITING_ANSWER);
@@ -215,10 +393,85 @@ public final class GameController {
         return incomplete.get(random.nextInt(incomplete.size()));
     }
 
+    private void handleFinalAnswer(boolean correct) {
+        int playerIndex = state.getCurrentPlayerIndex();
+        Player player = state.getCurrentPlayer();
+        notifyFinalExamAnswered(playerIndex, correct);
+        clearActiveQuestion();
+        if (correct) {
+            state.setWinnerPlayerId(player.getId());
+            notifyGameWon(playerIndex);
+        } else {
+            int from = player.getPosition();
+            int to = state.getBoard().moveBack(from, FINAL_FAIL_STEPS_BACK);
+            player.setPosition(to);
+            notifyMoved(playerIndex, from, to);
+            advanceTurn();
+        }
+    }
+
+    private void handleExamAnswer(boolean correct) {
+        Player player = state.getCurrentPlayer();
+        int playerIndex = state.getCurrentPlayerIndex();
+        if (correct) {
+            player.addExamPoint(activeDiscipline);
+        }
+        notifyExamAnswered(
+                playerIndex,
+                activeDiscipline,
+                correct,
+                player.getExamPoints(activeDiscipline)
+        );
+        clearActiveQuestion();
+        advanceTurn();
+    }
+
+    private void handleTimedCellAnswer(boolean correct) {
+        int playerIndex = state.getCurrentPlayerIndex();
+        Player player = state.getCurrentPlayer();
+        if (correct && activeDiscipline != null) {
+            player.addExamPoint(activeDiscipline);
+            notifyExamAnswered(
+                    playerIndex,
+                    activeDiscipline,
+                    true,
+                    player.getExamPoints(activeDiscipline)
+            );
+        } else if (activeDiscipline != null) {
+            notifyExamAnswered(
+                    playerIndex,
+                    activeDiscipline,
+                    false,
+                    player.getExamPoints(activeDiscipline)
+            );
+        }
+        clearActiveQuestion();
+        advanceTurn();
+    }
+
+    private void handleExtraTicketAnswer(boolean correct) {
+        Player target = state.getPlayers().get(extraTicketTargetIndex);
+        if (!correct) {
+            int from = target.getPosition();
+            int to = state.getBoard().moveBack(from, EXTRA_TICKET_FAIL_STEPS);
+            target.setPosition(to);
+            notifyMoved(extraTicketTargetIndex, from, to);
+        }
+        clearActiveQuestion();
+        extraTicketTargetIndex = -1;
+        state.setPhase(GamePhase.WAITING_ROLL);
+    }
+
     private void clearActiveQuestion() {
         activeQuestion = null;
         activeDiscipline = null;
-        activeIsFinal = false;
+        questionMode = ActiveQuestionMode.NONE;
+    }
+
+    private void clearPendingSabotage() {
+        pendingSabotageSource = -1;
+        pendingSabotageTarget = -1;
+        pendingSabotageCard = null;
     }
 
     private void advanceTurn() {
@@ -301,6 +554,57 @@ public final class GameController {
     private void notifyFinalExamAnswered(int playerIndex, boolean correct) {
         if (listener != null) {
             listener.onFinalExamAnswered(playerIndex, correct);
+        }
+    }
+
+    private void notifyCardReceived(int playerIndex, CardType cardType) {
+        if (listener != null) {
+            listener.onCardReceived(playerIndex, cardType);
+        }
+    }
+
+    private void notifyEventTriggered(int playerIndex, GameEventType eventType) {
+        if (listener != null) {
+            listener.onEventTriggered(playerIndex, eventType);
+        }
+    }
+
+    private void notifyTimedQuestionStarted(
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit,
+            boolean blitz
+    ) {
+        if (listener != null) {
+            listener.onTimedQuestionStarted(
+                    playerIndex, questionId, questionText, answers, secondsLimit, blitz);
+        }
+    }
+
+    private void notifySabotagePlayed(int sourcePlayerIndex, int targetPlayerIndex, CardType cardType) {
+        if (listener != null) {
+            listener.onSabotagePlayed(sourcePlayerIndex, targetPlayerIndex, cardType);
+        }
+    }
+
+    private void notifySabotageCancelled(int defenderPlayerIndex) {
+        if (listener != null) {
+            listener.onSabotageCancelled(defenderPlayerIndex);
+        }
+    }
+
+    private void notifyExtraTicketStarted(
+            int targetPlayerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    ) {
+        if (listener != null) {
+            listener.onExtraTicketStarted(
+                    targetPlayerIndex, questionId, questionText, answers, secondsLimit);
         }
     }
 
