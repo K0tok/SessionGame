@@ -1,0 +1,51 @@
+[
+  {
+    "id": "it_001",
+    "discipline": "IT",
+    "question": "Что означает аббревиатура CPU?",
+    "answers": ["Central Processing Unit", "Computer Personal Utility", "Control Program Unit", "Core Power Unit"],
+    "correctIndex": 0
+  },
+  {
+    "id": "it_002",
+    "discipline": "IT",
+    "question": "Какой оператор в Java сравнивает ссылки объектов?",
+    "answers": ["equals()", "==", "compareTo()", "==="],
+    "correctIndex": 1
+  },
+  {
+    "id": "eng_001",
+    "discipline": "ENGINEERING",
+    "question": "Единица измерения силы тока?",
+    "answers": ["Вольт", "Ампер", "Ом", "Ватт"],
+    "correctIndex": 1
+  },
+  {
+    "id": "eng_002",
+    "discipline": "ENGINEERING",
+    "question": "Что измеряет омметр?",
+    "answers": ["Напряжение", "Сопротивление", "Мощность", "Частоту"],
+    "correctIndex": 1
+  },
+  {
+    "id": "nti_001",
+    "discipline": "NTI_LIFE",
+    "question": "Что обычно означает «сессия» для студента?",
+    "answers": ["Каникулы", "Период экзаменов", "Практика на заводе", "Выбор группы"],
+    "correctIndex": 1
+  },
+  {
+    "id": "nti_002",
+    "discipline": "NTI_LIFE",
+    "question": "Зачётка в этой игре — это?",
+    "answers": ["Карта саботажа", "Фишка игрока с баллами", "Кубик", "Клетка старта"],
+    "correctIndex": 1
+  },
+  {
+    "id": "final_001",
+    "discipline": "IT",
+    "question": "Финальная защита: зачем нужен GameController?",
+    "answers": ["Только для UI-анимаций", "Чтобы хранить цвета фишек", "Чтобы применять правила игры и менять состояние партии", "Чтобы рисовать поле"],
+    "correctIndex": 2
+  }
+]

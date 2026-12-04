@@ -13,4 +13,9 @@
     <string name="rules_stub">Кратко: замкнутое поле из 20 клеток, кубик, три экзамена по 3 балла, затем финальная защита.</string>
     <string name="game_title">Игровое поле</string>
     <string name="game_stub">Здесь будет игровое поле, клетки и кубик.</string>
+    <!--Игровое поле-->
+    <string name="game_turn">Ход: %1$s</string>
+    <string name="game_scores">Баллы: %1$d / %2$d / %3$d</string>
+    <string name="btn_roll_dice">Бросить кубик</string>
+    <string name="btn_back_to_menu">Выйти в меню</string>
 </resources>

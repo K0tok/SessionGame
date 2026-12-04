@@ -2,7 +2,7 @@ package com.nti.sessiongame.model;
 
 import java.util.Random;
 
-public final class Dice {
+public class Dice {
 
     private final Random random;
 
