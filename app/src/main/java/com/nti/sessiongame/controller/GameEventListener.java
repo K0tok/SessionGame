@@ -3,6 +3,7 @@ package com.nti.sessiongame.controller;
 import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.ExamDiscipline;
 import com.nti.sessiongame.model.GameEventType;
+import com.nti.sessiongame.model.WorldQuestType;
 
 import java.util.List;
 
@@ -69,6 +70,25 @@ public interface GameEventListener {
             List<String> answers,
             int secondsLimit
     );
+
+    void onWorldQuestStarted(
+            WorldQuestType type,
+            int secondsLimit,
+            String questionId,
+            String questionText,
+            List<String> answers
+    );
+
+    void onWorldQuestPlayerTurn(
+            WorldQuestType type,
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    );
+
+    void onWorldQuestFinished(WorldQuestType type, List<Integer> rewardedPlayerIndexes);
 
     void onGameWon(int winnerPlayerIndex);
 }
