@@ -15,8 +15,10 @@ import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.GameState;
 import com.nti.sessiongame.model.Player;
 import com.nti.sessiongame.model.StolenNotesCard;
+import com.nti.sessiongame.model.WorldQuestType;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -27,6 +29,10 @@ public final class GameController {
     public static final int BLITZ_SECONDS = 10;
     public static final int PRACTICE_SECONDS = 20;
     public static final int EXTRA_TICKET_FAIL_STEPS = 2;
+    public static final double WORLD_QUEST_CHANCE = 0.12;
+    public static final int LAB_SAVE_SECONDS = 30;
+    public static final int WHO_FASTER_SECONDS = 20;
+    public static final int EXTRA_SESSION_SECONDS = 20;
 
     private enum ActiveQuestionMode {
         NONE,
@@ -50,6 +56,16 @@ public final class GameController {
     private int pendingSabotageSource = -1;
     private int pendingSabotageTarget = -1;
     private CardType pendingSabotageCard;
+
+    private double worldQuestChance = WORLD_QUEST_CHANCE;
+    private WorldQuestType activeWorldQuest;
+    private Question worldSharedQuestion;
+    private Question[] worldPlayerQuestions;
+    private boolean[] worldAnswered;
+    private Boolean[] worldCorrect;
+    private Long[] worldTimesMs;
+    private int worldResponderIndex = -1;
+    private int worldSecondsLimit;
 
     public GameController(List<Player> players) {
         this(new GameState(players), new Dice(), QuestionBank.fromJson(DEFAULT_QUESTIONS_JSON), new Random());
@@ -106,6 +122,18 @@ public final class GameController {
         return pendingSabotageCard != null;
     }
 
+    public boolean isWorldQuestActive() {
+        return activeWorldQuest != null;
+    }
+
+    public WorldQuestType getActiveWorldQuest() {
+        return activeWorldQuest;
+    }
+
+    public void setWorldQuestChance(double worldQuestChance) {
+        this.worldQuestChance = worldQuestChance;
+    }
+
     public int rollAndMove() {
         ensurePhase(GamePhase.WAITING_ROLL);
 
@@ -116,6 +144,10 @@ public final class GameController {
             player.setSkipNextRoll(false);
             notifyTurnSkipped(playerIndex);
             advanceTurn();
+            return 0;
+        }
+
+        if (maybeStartWorldQuest()) {
             return 0;
         }
 
@@ -611,6 +643,287 @@ public final class GameController {
     private void notifyGameWon(int winnerPlayerIndex) {
         if (listener != null) {
             listener.onGameWon(winnerPlayerIndex);
+        }
+    }
+
+    public void startWorldQuest(WorldQuestType type) {
+        clearWorldQuest();
+        activeWorldQuest = type;
+        int playerCount = state.getPlayers().size();
+        worldAnswered = new boolean[playerCount];
+        worldCorrect = new Boolean[playerCount];
+        worldTimesMs = new Long[playerCount];
+        worldResponderIndex = 0;
+        state.setPhase(GamePhase.WORLD_QUEST);
+
+        switch (type) {
+            case LAB_SAVE:
+                worldSecondsLimit = LAB_SAVE_SECONDS;
+                worldSharedQuestion = questionBank.pickForDiscipline(pickAnyDiscipline());
+                notifyWorldQuestStarted(
+                        type,
+                        worldSecondsLimit,
+                        worldSharedQuestion.getId(),
+                        worldSharedQuestion.getText(),
+                        worldSharedQuestion.getAnswers()
+                );
+                notifyWorldQuestPlayerTurn(
+                        type,
+                        worldResponderIndex,
+                        worldSharedQuestion.getId(),
+                        worldSharedQuestion.getText(),
+                        worldSharedQuestion.getAnswers(),
+                        worldSecondsLimit
+                );
+                break;
+            case WHO_FASTER:
+                worldSecondsLimit = WHO_FASTER_SECONDS;
+                worldSharedQuestion = questionBank.pickForDiscipline(pickAnyDiscipline());
+                notifyWorldQuestStarted(
+                        type,
+                        worldSecondsLimit,
+                        worldSharedQuestion.getId(),
+                        worldSharedQuestion.getText(),
+                        worldSharedQuestion.getAnswers()
+                );
+                notifyWorldQuestPlayerTurn(
+                        type,
+                        worldResponderIndex,
+                        worldSharedQuestion.getId(),
+                        worldSharedQuestion.getText(),
+                        worldSharedQuestion.getAnswers(),
+                        worldSecondsLimit
+                );
+                break;
+            case EXTRA_SESSION:
+                worldSecondsLimit = EXTRA_SESSION_SECONDS;
+                worldPlayerQuestions = new Question[playerCount];
+                for (int i = 0; i < playerCount; i++) {
+                    worldPlayerQuestions[i] = questionBank.pickForDiscipline(pickAnyDiscipline());
+                }
+                Question first = worldPlayerQuestions[0];
+                notifyWorldQuestStarted(
+                        type,
+                        worldSecondsLimit,
+                        first.getId(),
+                        first.getText(),
+                        first.getAnswers()
+                );
+                notifyWorldQuestPlayerTurn(
+                        type,
+                        0,
+                        first.getId(),
+                        first.getText(),
+                        first.getAnswers(),
+                        worldSecondsLimit
+                );
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown world quest: " + type);
+        }
+    }
+
+    public void submitWorldAnswer(int playerIndex, int answerIndex) {
+        submitWorldAnswer(playerIndex, answerIndex, null);
+    }
+
+    public void submitWorldAnswer(int playerIndex, int answerIndex, Long elapsedMs) {
+        if (activeWorldQuest == null) {
+            throw new IllegalStateException("No active world quest");
+        }
+        ensurePhase(GamePhase.WORLD_QUEST);
+        if (playerIndex != worldResponderIndex) {
+            throw new IllegalStateException("Not this player's world-quest turn");
+        }
+        if (worldAnswered[playerIndex]) {
+            throw new IllegalStateException("Player already answered");
+        }
+
+        Question question = activeWorldQuest == WorldQuestType.EXTRA_SESSION
+                ? worldPlayerQuestions[playerIndex]
+                : worldSharedQuestion;
+        boolean correct = answerIndex >= 0 && question.isCorrect(answerIndex);
+        worldAnswered[playerIndex] = true;
+        worldCorrect[playerIndex] = correct;
+        worldTimesMs[playerIndex] = elapsedMs;
+
+        if (allWorldAnswersCollected()) {
+            finishWorldQuest();
+            return;
+        }
+
+        worldResponderIndex = nextUnansweredPlayer(playerIndex);
+        Question nextQuestion = activeWorldQuest == WorldQuestType.EXTRA_SESSION
+                ? worldPlayerQuestions[worldResponderIndex]
+                : worldSharedQuestion;
+        notifyWorldQuestPlayerTurn(
+                activeWorldQuest,
+                worldResponderIndex,
+                nextQuestion.getId(),
+                nextQuestion.getText(),
+                nextQuestion.getAnswers(),
+                worldSecondsLimit
+        );
+    }
+
+    public void timeoutWorldAnswer(int playerIndex) {
+        submitWorldAnswer(playerIndex, -1, worldSecondsLimit * 1000L);
+    }
+
+    private boolean maybeStartWorldQuest() {
+        if (worldQuestChance <= 0) {
+            return false;
+        }
+        if (random.nextDouble() >= worldQuestChance) {
+            return false;
+        }
+        WorldQuestType[] types = WorldQuestType.values();
+        startWorldQuest(types[random.nextInt(types.length)]);
+        return true;
+    }
+
+    private boolean allWorldAnswersCollected() {
+        for (boolean answered : worldAnswered) {
+            if (!answered) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int nextUnansweredPlayer(int fromExclusive) {
+        int count = worldAnswered.length;
+        for (int offset = 1; offset <= count; offset++) {
+            int index = (fromExclusive + offset) % count;
+            if (!worldAnswered[index]) {
+                return index;
+            }
+        }
+        throw new IllegalStateException("No unanswered players left");
+    }
+
+    private void finishWorldQuest() {
+        WorldQuestType type = activeWorldQuest;
+        List<Integer> rewarded = new ArrayList<>();
+
+        switch (type) {
+            case LAB_SAVE: {
+                int correctCount = 0;
+                for (Boolean value : worldCorrect) {
+                    if (Boolean.TRUE.equals(value)) {
+                        correctCount++;
+                    }
+                }
+                if (correctCount * 2 >= worldCorrect.length) {
+                    for (int i = 0; i < state.getPlayers().size(); i++) {
+                        rewardWorldPlayer(i);
+                        rewarded.add(i);
+                    }
+                }
+                break;
+            }
+            case WHO_FASTER: {
+                int winner = -1;
+                long bestTime = Long.MAX_VALUE;
+                for (int i = 0; i < worldCorrect.length; i++) {
+                    if (!Boolean.TRUE.equals(worldCorrect[i])) {
+                        continue;
+                    }
+                    long time = worldTimesMs[i] == null ? Long.MAX_VALUE : worldTimesMs[i];
+                    if (time < bestTime) {
+                        bestTime = time;
+                        winner = i;
+                    }
+                }
+                if (winner >= 0) {
+                    rewardWorldPlayer(winner);
+                    rewarded.add(winner);
+                }
+                break;
+            }
+            case EXTRA_SESSION: {
+                for (int i = 0; i < worldCorrect.length; i++) {
+                    if (Boolean.TRUE.equals(worldCorrect[i])) {
+                        rewardWorldPlayer(i);
+                        rewarded.add(i);
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+
+        notifyWorldQuestFinished(type, Collections.unmodifiableList(rewarded));
+        clearWorldQuest();
+        state.setPhase(GamePhase.WAITING_ROLL);
+    }
+
+    private void rewardWorldPlayer(int playerIndex) {
+        Player player = state.getPlayers().get(playerIndex);
+        ExamDiscipline discipline = pickDisciplineOrAny(player);
+        player.addExamPoint(discipline);
+        notifyExamAnswered(
+                playerIndex,
+                discipline,
+                true,
+                player.getExamPoints(discipline)
+        );
+    }
+
+    private ExamDiscipline pickDisciplineOrAny(Player player) {
+        List<ExamDiscipline> incomplete = new ArrayList<>();
+        for (ExamDiscipline discipline : ExamDiscipline.values()) {
+            if (!player.hasPassedExam(discipline)) {
+                incomplete.add(discipline);
+            }
+        }
+        if (incomplete.isEmpty()) {
+            return pickAnyDiscipline();
+        }
+        return incomplete.get(random.nextInt(incomplete.size()));
+    }
+
+    private void clearWorldQuest() {
+        activeWorldQuest = null;
+        worldSharedQuestion = null;
+        worldPlayerQuestions = null;
+        worldAnswered = null;
+        worldCorrect = null;
+        worldTimesMs = null;
+        worldResponderIndex = -1;
+        worldSecondsLimit = 0;
+    }
+
+    private void notifyWorldQuestStarted(
+            WorldQuestType type,
+            int secondsLimit,
+            String questionId,
+            String questionText,
+            List<String> answers
+    ) {
+        if (listener != null) {
+            listener.onWorldQuestStarted(type, secondsLimit, questionId, questionText, answers);
+        }
+    }
+
+    private void notifyWorldQuestPlayerTurn(
+            WorldQuestType type,
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    ) {
+        if (listener != null) {
+            listener.onWorldQuestPlayerTurn(
+                    type, playerIndex, questionId, questionText, answers, secondsLimit);
+        }
+    }
+
+    private void notifyWorldQuestFinished(WorldQuestType type, List<Integer> rewardedPlayerIndexes) {
+        if (listener != null) {
+            listener.onWorldQuestFinished(type, rewardedPlayerIndexes);
         }
     }
 
