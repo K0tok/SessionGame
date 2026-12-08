@@ -130,6 +130,20 @@ public final class GameController {
         return activeWorldQuest;
     }
 
+    public Question getCurrentWorldQuestion() {
+        if (activeWorldQuest == null) {
+            return null;
+        }
+        if (activeWorldQuest == WorldQuestType.EXTRA_SESSION) {
+            return worldPlayerQuestions[worldResponderIndex];
+        }
+        return worldSharedQuestion;
+    }
+
+    public int getWorldResponderIndex() {
+        return worldResponderIndex;
+    }
+
     public void setWorldQuestChance(double worldQuestChance) {
         this.worldQuestChance = worldQuestChance;
     }

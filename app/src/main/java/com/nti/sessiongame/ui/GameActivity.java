@@ -24,6 +24,7 @@ import com.nti.sessiongame.model.ExamDiscipline;
 import com.nti.sessiongame.model.GameEventType;
 import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.Player;
+import com.nti.sessiongame.model.WorldQuestType;
 
 import java.util.List;
 
@@ -238,6 +239,44 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
             int secondsLimit
     ) {
         Toast.makeText(this, "Доп. билет (" + secondsLimit + " сек)", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onWorldQuestStarted(
+            WorldQuestType type,
+            int secondsLimit,
+            String questionId,
+            String questionText,
+            List<String> answers
+    ) {
+        Toast.makeText(this, "Мировой квест: " + type.name(), Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onWorldQuestPlayerTurn(
+            WorldQuestType type,
+            int playerIndex,
+            String questionId,
+            String questionText,
+            List<String> answers,
+            int secondsLimit
+    ) {
+        Player player = gameController.getState().getPlayers().get(playerIndex);
+        Toast.makeText(
+                this,
+                "Квест, ход: " + player.getName() + " (" + secondsLimit + " сек)",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    @Override
+    public void onWorldQuestFinished(WorldQuestType type, List<Integer> rewardedPlayerIndexes) {
+        updateScores();
+        Toast.makeText(
+                this,
+                "Квест завершён, наград: " + rewardedPlayerIndexes.size(),
+                Toast.LENGTH_SHORT
+        ).show();
     }
 
     @Override
