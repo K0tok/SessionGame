@@ -8,6 +8,7 @@ import com.nti.sessiongame.model.GameEventType;
 import com.nti.sessiongame.model.GamePhase;
 import com.nti.sessiongame.model.GameState;
 import com.nti.sessiongame.model.Player;
+import com.nti.sessiongame.model.WorldQuestType;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -135,6 +136,31 @@ public class GameControllerTest {
         }
 
         @Override
+        public void onWorldQuestStarted(
+                WorldQuestType type,
+                int secondsLimit,
+                String questionId,
+                String questionText,
+                List<String> answers
+        ) {
+        }
+
+        @Override
+        public void onWorldQuestPlayerTurn(
+                WorldQuestType type,
+                int playerIndex,
+                String questionId,
+                String questionText,
+                List<String> answers,
+                int secondsLimit
+        ) {
+        }
+
+        @Override
+        public void onWorldQuestFinished(WorldQuestType type, List<Integer> rewardedPlayerIndexes) {
+        }
+
+        @Override
         public void onGameWon(int winnerPlayerIndex) {
             wonCount++;
         }
@@ -162,6 +188,7 @@ public class GameControllerTest {
                 QuestionBank.fromJson(GameController.DEFAULT_QUESTIONS_JSON, new Random(1L)),
                 new Random(7L)
         );
+        controller.setWorldQuestChance(0);
         listener = new RecordingListener();
         controller.setListener(listener);
     }

@@ -38,6 +38,7 @@ public class ExamFlowTest {
                 bank,
                 new Random(7L)
         );
+        controller.setWorldQuestChance(0);
         listener = new GameControllerTest.RecordingListener();
         controller.setListener(listener);
     }
@@ -136,6 +137,7 @@ public class ExamFlowTest {
                 bank,
                 new Random(7L)
         );
+        controller.setWorldQuestChance(0);
         listener = new GameControllerTest.RecordingListener();
         controller.setListener(listener);
         controller.rollAndMove();

@@ -35,6 +35,7 @@ public class CardsFlowTest {
                 QuestionBank.fromJson(GameController.DEFAULT_QUESTIONS_JSON, new Random(1L)),
                 new Random(7L)
         );
+        controller.setWorldQuestChance(0);
         controller.setListener(new GameControllerTest.RecordingListener());
     }
 
