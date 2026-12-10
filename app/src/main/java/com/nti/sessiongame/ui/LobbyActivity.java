@@ -11,7 +11,6 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -65,11 +64,6 @@ public class LobbyActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.btnStartGame).setOnClickListener(v -> {
-            if (!allColorsSelected()) {
-                Toast.makeText(this, "Выберите цвет для каждого игрока!", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
             String[] namesArray = playerNamesList.toArray(new String[0]);
             int[] colorsArray = new int[playerColorsList.size()];
             for (int i = 0; i < playerColorsList.size(); i++) {
@@ -85,18 +79,6 @@ public class LobbyActivity extends AppCompatActivity {
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
     }
 
-    private boolean allColorsSelected() {
-        if (playerColorsList.size() != playerNamesList.size()) {
-            return false;
-        }
-        for (Integer color : playerColorsList) {
-            if (color == null) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void updatePlayerInputs(int count) {
         layoutPlayerInputs.removeAllViews();
         playerNamesList.clear();
@@ -107,7 +89,9 @@ public class LobbyActivity extends AppCompatActivity {
 
         for (int i = 0; i < count; i++) {
             playerNamesList.add("Игрок" + (i + 1));
-            playerColorsList.add(null);
+            int autoColorIndex = i % playerColors.length;
+            playerColorsList.add(playerColors[autoColorIndex]);
+            usedColors[autoColorIndex] = true;
 
             LinearLayout playerBlock = new LinearLayout(this);
             playerBlock.setOrientation(LinearLayout.VERTICAL);
@@ -117,13 +101,8 @@ public class LobbyActivity extends AppCompatActivity {
             );
             blockParams.setMargins(0, 0, 0, 24);
             playerBlock.setLayoutParams(blockParams);
-
-            GradientDrawable defaultBorder = new GradientDrawable();
-            defaultBorder.setColor(Color.TRANSPARENT);
-            defaultBorder.setStroke(0, Color.TRANSPARENT);
-            defaultBorder.setCornerRadius(16f);
-            playerBlock.setBackground(defaultBorder);
             playerBlock.setPadding(16, 16, 16, 16);
+            applyPlayerBorder(playerBlock, playerColors[autoColorIndex]);
 
             final int playerIndex = i;
 
@@ -153,7 +132,7 @@ public class LobbyActivity extends AppCompatActivity {
             playerBlock.addView(textInputLayout);
 
             TextView colorLabel = new TextView(this);
-            colorLabel.setText("Цвет фишки:");
+            colorLabel.setText("Цвет фишки (можно сменить):");
             colorLabel.setTextSize(14);
             colorLabel.setTextColor(getResources().getColor(R.color.text_secondary, getTheme()));
             LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
@@ -211,14 +190,16 @@ public class LobbyActivity extends AppCompatActivity {
 
         playerColorsList.set(playerIndex, playerColors[colorIndex]);
         usedColors[colorIndex] = true;
+        applyPlayerBorder(playerBlock, playerColors[colorIndex]);
+        refreshColorButtonsVisibility();
+    }
 
+    private void applyPlayerBorder(LinearLayout playerBlock, int color) {
         GradientDrawable border = new GradientDrawable();
         border.setColor(Color.TRANSPARENT);
-        border.setStroke(8, playerColors[colorIndex]);
+        border.setStroke(8, color);
         border.setCornerRadius(16f);
         playerBlock.setBackground(border);
-
-        refreshColorButtonsVisibility();
     }
 
     private int indexOfColor(int color) {
@@ -240,7 +221,12 @@ public class LobbyActivity extends AppCompatActivity {
             for (int c = 0; c < playerColors.length; c++) {
                 MaterialButton colorBtn = (MaterialButton) colorContainer.getChildAt(c);
                 boolean takenByOther = usedColors[c] && (selected == null || selected != playerColors[c]);
+                boolean isSelected = selected != null && selected == playerColors[c];
                 colorBtn.setVisibility(takenByOther ? View.GONE : View.VISIBLE);
+                colorBtn.setStrokeWidth(isSelected ? 8 : 4);
+                colorBtn.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                        isSelected ? Color.WHITE : Color.parseColor("#555555")
+                ));
             }
         }
     }
