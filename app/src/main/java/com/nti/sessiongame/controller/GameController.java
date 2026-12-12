@@ -3,6 +3,7 @@ package com.nti.sessiongame.controller;
 import com.nti.sessiongame.content.Question;
 import com.nti.sessiongame.content.QuestionBank;
 import com.nti.sessiongame.model.AutomatCard;
+import com.nti.sessiongame.model.Board;
 import com.nti.sessiongame.model.Card;
 import com.nti.sessiongame.model.CardType;
 import com.nti.sessiongame.model.Cell;
@@ -169,15 +170,53 @@ public final class GameController {
         int value = dice.roll();
         notifyDiceRolled(playerIndex, value);
 
-        int from = player.getPosition();
-        int to = state.getBoard().move(from, value);
-        player.setPosition(to);
-        notifyMoved(playerIndex, from, to);
+        movePlayerForward(player, playerIndex, value);
 
-        Cell cell = state.getBoard().getCell(to);
+        Cell cell = state.getBoard().getCell(player.getPosition());
         notifyCellEntered(playerIndex, cell.getType().name());
         resolveCell(player, playerIndex, cell.getType());
         return value;
+    }
+
+    /** Ход вперёд с наградой за полный круг (проход через старт). */
+    private void movePlayerForward(Player player, int playerIndex, int steps) {
+        if (steps <= 0) {
+            return;
+        }
+        int from = player.getPosition();
+        int to = state.getBoard().move(from, steps);
+        player.setPosition(to);
+        notifyMoved(playerIndex, from, to);
+        if (from + steps >= Board.CELL_COUNT) {
+            grantLapBonus(player, playerIndex);
+        }
+    }
+
+    /**
+     * Награда за круг: +1 балл к незакрытой дисциплине;
+     * если все экзамены уже на 3/3 — карта «Автомат».
+     */
+    private void grantLapBonus(Player player, int playerIndex) {
+        List<ExamDiscipline> incomplete = new ArrayList<>();
+        for (ExamDiscipline discipline : ExamDiscipline.values()) {
+            if (!player.hasPassedExam(discipline)) {
+                incomplete.add(discipline);
+            }
+        }
+        if (!incomplete.isEmpty()) {
+            ExamDiscipline discipline = incomplete.get(random.nextInt(incomplete.size()));
+            player.addExamPoint(discipline);
+            notifyLapCompleted(
+                    playerIndex,
+                    true,
+                    discipline,
+                    player.getExamPoints(discipline),
+                    null
+            );
+            return;
+        }
+        player.addCard(new AutomatCard());
+        notifyLapCompleted(playerIndex, false, null, 0, CardType.AUTOMAT);
     }
 
     public void completeCellResolution() {
@@ -298,10 +337,7 @@ public final class GameController {
         GameEventType event = events[random.nextInt(events.length)];
         switch (event) {
             case MOVE_FORWARD_1: {
-                int from = player.getPosition();
-                int to = state.getBoard().move(from, 1);
-                player.setPosition(to);
-                notifyMoved(playerIndex, from, to);
+                movePlayerForward(player, playerIndex, 1);
                 break;
             }
             case MOVE_BACK_1: {
@@ -362,16 +398,19 @@ public final class GameController {
 
         int sourceIndex = state.getCurrentPlayerIndex();
         Player target = state.getPlayers().get(targetPlayerIndex);
-        notifySabotagePlayed(sourceIndex, targetPlayerIndex, cardType);
 
+        // Фазу и pending нужно выставить ДО notify, иначе UI не откроет защиту
+        // и партия зависнет в CARD_PLAY без диалога.
         if (target.hasCard(CardType.AUTOMAT)) {
             pendingSabotageSource = sourceIndex;
             pendingSabotageTarget = targetPlayerIndex;
             pendingSabotageCard = cardType;
             state.setPhase(GamePhase.CARD_PLAY);
+            notifySabotagePlayed(sourceIndex, targetPlayerIndex, cardType);
             return;
         }
 
+        notifySabotagePlayed(sourceIndex, targetPlayerIndex, cardType);
         applySabotageEffect(sourceIndex, targetPlayerIndex, cardType);
     }
 
@@ -554,6 +593,18 @@ public final class GameController {
     private void notifyMoved(int playerIndex, int fromCell, int toCell) {
         if (listener != null) {
             listener.onMoved(playerIndex, fromCell, toCell);
+        }
+    }
+
+    private void notifyLapCompleted(
+            int playerIndex,
+            boolean pointGranted,
+            ExamDiscipline discipline,
+            int pointsAfter,
+            CardType cardType
+    ) {
+        if (listener != null) {
+            listener.onLapCompleted(playerIndex, pointGranted, discipline, pointsAfter, cardType);
         }
     }
 

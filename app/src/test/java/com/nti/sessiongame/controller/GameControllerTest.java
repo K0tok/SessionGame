@@ -19,6 +19,7 @@ import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class GameControllerTest {
@@ -32,9 +33,12 @@ public class GameControllerTest {
         int movedCount;
         int examStartedCount;
         int wonCount;
+        int lapCount;
         ExamDiscipline lastExamDiscipline;
+        ExamDiscipline lastLapDiscipline;
         Boolean lastExamCorrect;
         Boolean lastFinalCorrect;
+        Boolean lastLapPointGranted;
 
         @Override
         public void onTurnChanged(int playerIndex) {
@@ -55,6 +59,19 @@ public class GameControllerTest {
         public void onMoved(int playerIndex, int fromCell, int toCell) {
             movedCount++;
             lastMovedTo = toCell;
+        }
+
+        @Override
+        public void onLapCompleted(
+                int playerIndex,
+                boolean pointGranted,
+                ExamDiscipline discipline,
+                int pointsAfter,
+                CardType cardType
+        ) {
+            lapCount++;
+            lastLapPointGranted = pointGranted;
+            lastLapDiscipline = discipline;
         }
 
         @Override
@@ -223,5 +240,26 @@ public class GameControllerTest {
         assertEquals(1, listener.skippedCount);
         assertEquals(0, listener.movedCount);
         assertEquals(1, controller.getState().getCurrentPlayerIndex());
+    }
+
+    @Test
+    public void completingLapGrantsExamPoint() {
+        p0.setPosition(18);
+        int beforeIt = p0.getExamPoints(ExamDiscipline.IT);
+        int beforeEng = p0.getExamPoints(ExamDiscipline.ENGINEERING);
+        int beforeNti = p0.getExamPoints(ExamDiscipline.NTI_LIFE);
+
+        int value = controller.rollAndMove(); // dice всегда 4 → 18+4=22 → клетка 2
+        assertEquals(4, value);
+        assertEquals(2, p0.getPosition());
+        assertEquals(1, listener.lapCount);
+        assertTrue(Boolean.TRUE.equals(listener.lastLapPointGranted));
+        assertNotNull(listener.lastLapDiscipline);
+
+        int totalBefore = beforeIt + beforeEng + beforeNti;
+        int totalAfter = p0.getExamPoints(ExamDiscipline.IT)
+                + p0.getExamPoints(ExamDiscipline.ENGINEERING)
+                + p0.getExamPoints(ExamDiscipline.NTI_LIFE);
+        assertEquals(totalBefore + 1, totalAfter);
     }
 }

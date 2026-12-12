@@ -20,6 +20,21 @@ public interface GameEventListener {
 
     void onMoved(int playerIndex, int fromCell, int toCell);
 
+    /**
+     * Игрок завершил круг (прошёл через старт вперёд).
+     * @param pointGranted true — выдан зачётный балл; false — вместо балла выдана карта
+     * @param discipline дисциплина балла или null, если выдали карту
+     * @param pointsAfter баллы по дисциплине после награды (0, если карта)
+     * @param cardType тип выданной карты или null
+     */
+    void onLapCompleted(
+            int playerIndex,
+            boolean pointGranted,
+            ExamDiscipline discipline,
+            int pointsAfter,
+            CardType cardType
+    );
+
     void onCellEntered(int playerIndex, String cellType);
 
     void onExamStarted(
