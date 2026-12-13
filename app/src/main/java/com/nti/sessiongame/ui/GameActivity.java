@@ -1210,45 +1210,67 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
 
         List<Player> players = gameController.getState().getPlayers();
         int currentIndex = gameController.getState().getCurrentPlayerIndex();
-        List<String> names = new ArrayList<>();
         List<Integer> indexes = new ArrayList<>();
         for (int i = 0; i < players.size(); i++) {
-            if (i == currentIndex) {
-                continue;
+            if (i != currentIndex) {
+                indexes.add(i);
             }
-            Player target = players.get(i);
-            String line = target.getName() + " — " + cardTargetEffectSummary(cardType, target);
-            names.add(line);
-            indexes.add(i);
         }
-        if (names.isEmpty()) {
+        if (indexes.isEmpty()) {
             Toast.makeText(this, "Нет цели для карты", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        CharSequence[] items = names.toArray(new CharSequence[0]);
-        new AlertDialog.Builder(this)
+        // setMessage + setItems прячут список целей — свой layout
+        int pad = dp(16);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, dp(8));
+
+        TextView info = new TextView(this);
+        info.setText(cardTargetPickerMessage(cardType));
+        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        info.setTextColor(Color.parseColor("#333333"));
+        info.setPadding(0, 0, 0, dp(12));
+        root.addView(info);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Цель: «" + cardLabel(cardType) + "»")
-                .setMessage(cardTargetPickerMessage(cardType))
-                .setItems(items, (dialog, which) -> {
-                    int targetIndex = indexes.get(which);
-                    try {
-                        if (cardType == CardType.STOLEN_NOTES) {
-                            gameController.playStolenNotes(targetIndex);
-                        } else if (cardType == CardType.EXTRA_TICKET) {
-                            gameController.playExtraTicket(targetIndex);
-                        } else {
-                            Toast.makeText(this, "Эту карту нельзя разыграть так", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        refreshHud();
-                    } catch (RuntimeException e) {
-                        Toast.makeText(this, "Не удалось разыграть карту", Toast.LENGTH_SHORT).show();
-                        refreshHud();
-                    }
-                })
+                .setView(root)
                 .setNegativeButton("Отмена", null)
-                .show();
+                .create();
+
+        for (int targetIndex : indexes) {
+            Player target = players.get(targetIndex);
+            Button targetBtn = new Button(this);
+            targetBtn.setAllCaps(false);
+            targetBtn.setText(target.getName() + "\n" + cardTargetEffectSummary(cardType, target));
+            targetBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                try {
+                    if (cardType == CardType.STOLEN_NOTES) {
+                        gameController.playStolenNotes(targetIndex);
+                    } else if (cardType == CardType.EXTRA_TICKET) {
+                        gameController.playExtraTicket(targetIndex);
+                    } else {
+                        Toast.makeText(this, "Эту карту нельзя разыграть так", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    refreshHud();
+                } catch (RuntimeException e) {
+                    Toast.makeText(this, "Не удалось разыграть карту", Toast.LENGTH_SHORT).show();
+                    refreshHud();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            lp.topMargin = dp(4);
+            root.addView(targetBtn, lp);
+        }
+
+        dialog.show();
     }
 
     private String cardTargetPickerMessage(CardType cardType) {
