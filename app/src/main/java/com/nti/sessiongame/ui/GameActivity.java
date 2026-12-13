@@ -716,10 +716,8 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
                                     + "Не говорите другим, что выбрали.\n"
                                     + "Передайте устройство следующему игроку.";
                             setDetailHint("Ответ принят. Передайте устройство дальше.");
-                            showNeutralInfoDialog("Ответ принят", detail, () -> {
-                                next.run();
-                                refreshHud();
-                            });
+                            showNeutralInfoDialog("Ответ принят", detail, () ->
+                                    runAfterDialogClick(next));
                         } else {
                             setDetailHint("Все ответили. Подводим итог квеста…");
                             refreshHud();
@@ -731,12 +729,8 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
                                 : player.getName() + " ответил неверно (свой вопрос).\n"
                                 + "Можно передать устройство дальше.";
                         setDetailHint(detail.replace('\n', ' '));
-                        showAnswerResultDialog(correct, "Ответ в квесте", detail, () -> {
-                            if (next != null) {
-                                next.run();
-                            }
-                            refreshHud();
-                        });
+                        showAnswerResultDialog(correct, "Ответ в квесте", detail, () ->
+                                runAfterDialogClick(next));
                     }
                 }
         ));
@@ -860,6 +854,22 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
                 .show();
     }
 
+    /**
+     * Показ следующего диалога после клика «Далее»: без задержки клик пробивает
+     * в первую кнопку ответа нового окна (второй игрок «отвечает» сам).
+     */
+    private void runAfterDialogClick(Runnable next) {
+        diceHandler.postDelayed(() -> {
+            if (isFinishing()) {
+                return;
+            }
+            if (next != null) {
+                next.run();
+            }
+            refreshHud();
+        }, 280);
+    }
+
     private void showNeutralInfoDialog(String title, String detail, Runnable onContinue) {
         dismissActiveQuestionUi();
         activeQuestionDialog = new AlertDialog.Builder(this)
@@ -936,11 +946,14 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
 
         LinearLayout answersBlock = new LinearLayout(this);
         answersBlock.setOrientation(LinearLayout.VERTICAL);
+        List<Button> answerButtons = new ArrayList<>();
         for (int i = 0; i < answers.size(); i++) {
             final int answerIndex = i;
             Button answerButton = new Button(this);
             answerButton.setAllCaps(false);
             answerButton.setText(answers.get(i));
+            // Сразу после «Далее» клик не должен попасть в ответ
+            answerButton.setEnabled(false);
             answerButton.setOnClickListener(v -> {
                 dismissActiveQuestionUi();
                 callback.onAnswer(answerIndex);
@@ -952,6 +965,7 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
             );
             lp.topMargin = dp(4);
             answersBlock.addView(answerButton, lp);
+            answerButtons.add(answerButton);
         }
         root.addView(answersBlock);
 
@@ -964,6 +978,15 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
                 .setCancelable(false)
                 .create();
         activeQuestionDialog.show();
+
+        diceHandler.postDelayed(() -> {
+            if (isFinishing() || activeQuestionDialog == null || !activeQuestionDialog.isShowing()) {
+                return;
+            }
+            for (Button button : answerButtons) {
+                button.setEnabled(true);
+            }
+        }, 320);
 
         if (secondsLimit > 0) {
             questionTimer = new CountDownTimer(secondsLimit * 1000L, 250L) {
@@ -992,12 +1015,8 @@ public class GameActivity extends AppCompatActivity implements GameEventListener
                                 + (shared
                                 ? "Не обсуждайте вопрос вслух. Передайте устройство дальше."
                                 : "Можно передать устройство дальше.");
-                        showNeutralInfoDialog("Время вышло", timeoutMsg, () -> {
-                            if (next != null) {
-                                next.run();
-                            }
-                            refreshHud();
-                        });
+                        showNeutralInfoDialog("Время вышло", timeoutMsg, () ->
+                                runAfterDialogClick(next));
                     } else {
                         gameController.timeoutAnswer();
                         // Результат покажет onExamAnswered / onFinalExamAnswered
